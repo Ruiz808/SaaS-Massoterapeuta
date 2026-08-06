@@ -1,0 +1,553 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum RoleKey {
+  RECEPTIONIST
+  THERAPIST
+  MANAGER
+  ADMIN
+}
+
+enum ConsentType {
+  INITIAL
+  FINAL
+}
+
+enum OrderStatus {
+  DRAFT
+  ANAMNESIS_PENDING
+  CHECKOUT_PENDING
+  PAYMENT_PENDING
+  PAID
+  WAITING_THERAPIST
+  IN_SERVICE
+  SERVICE_FINISHED
+  CLEANING_PENDING
+  FINAL_SIGNATURE_PENDING
+  COMPLETED
+  CANCELED
+  PAYMENT_FAILED
+  REFUND_PENDING
+  REFUNDED
+  EXPIRED
+}
+
+enum OrderItemKind {
+  SERVICE
+  ADDON
+  EXTRA_CONSUMPTION
+}
+
+enum PaymentProvider {
+  PAGARME
+}
+
+enum PaymentMethod {
+  PIX
+  CREDIT_CARD
+  DEBIT_CARD
+  WALLET
+}
+
+enum PaymentStatus {
+  CREATED
+  PENDING
+  PAID
+  FAILED
+  CANCELED
+  REFUND_PENDING
+  REFUNDED
+  CHARGEBACK
+}
+
+enum TreatmentSessionStatus {
+  ASSIGNED
+  STARTED
+  FINISHED
+  INTERRUPTED
+  CANCELED
+}
+
+enum CleaningStatus {
+  PENDING
+  DONE
+  VALIDATED
+  REJECTED
+  REWORK_REQUIRED
+}
+
+enum ConsumptionTabStatus {
+  OPEN
+  PAYMENT_PENDING
+  PAID
+  CANCELED
+}
+
+enum IncidentSeverity {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum SignatureType {
+  CUSTOMER_FINAL
+  THERAPIST_FINAL
+}
+
+model Company {
+  id                  String                @id @default(cuid())
+  name                String
+  slug                String                @unique
+  document            String?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+  addons              Addon[]
+  anamneses           Anamnesis[]
+  auditLogs           AuditLog[]
+  branches            Branch[]
+  cleaningValidations CleaningValidation[]
+  consumptionTabs     ConsumptionTab[]
+  customers           Customer[]
+  incidents           IncidentReport[]
+  kitUsages           KitUsage[]
+  orders              Order[]
+  payments            Payment[]
+  roles               Role[]
+  serviceCategories   ServiceCategory[]
+  services            Service[]
+  signatures          Signature[]
+  sessions            TreatmentSession[]
+  users               User[]
+  webhookEvents       PaymentWebhookEvent[]
+
+  @@map("companies")
+}
+
+model Branch {
+  id        String   @id @default(cuid())
+  companyId String
+  name      String
+  slug      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  kits      Kit[]
+  orders    Order[]
+  rooms     Room[]
+  sessions  TreatmentSession[]
+  userRoles UserRole[]
+
+  @@unique([companyId, slug])
+  @@index([companyId])
+  @@map("branches")
+}
+
+model User {
+  id                  String               @id @default(cuid())
+  companyId           String
+  name                String
+  email               String
+  passwordHash        String?
+  mfaEnabled          Boolean              @default(false)
+  active              Boolean              @default(true)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  auditLogs           AuditLog[]
+  cleaningValidations CleaningValidation[]
+  company             Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  therapistSessions   TreatmentSession[]   @relation("TherapistSessions")
+  userRoles           UserRole[]
+
+  @@unique([companyId, email])
+  @@index([companyId])
+  @@map("users")
+}
+
+model Role {
+  id        String     @id @default(cuid())
+  companyId String
+  key       RoleKey
+  name      String
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userRoles UserRole[]
+
+  @@unique([companyId, key])
+  @@map("roles")
+}
+
+model UserRole {
+  id        String  @id @default(cuid())
+  companyId String
+  branchId  String?
+  userId    String
+  roleId    String
+  branch    Branch? @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  role      Role    @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, branchId])
+  @@index([userId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+model Customer {
+  id        String            @id @default(cuid())
+  companyId String
+  name      String
+  phone     String
+  email     String?
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  anamneses Anamnesis[]
+  company   Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  consents  CustomerConsent[]
+  orders    Order[]
+
+  @@index([companyId, phone])
+  @@map("customers")
+}
+
+model CustomerConsent {
+  id          String      @id @default(cuid())
+  companyId   String
+  customerId  String
+  type        ConsentType
+  version     String
+  acceptedAt  DateTime    @default(now())
+  ipAddress   String?
+  userAgent   String?
+  customer    Customer    @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, customerId])
+  @@map("customer_consents")
+}
+
+model Anamnesis {
+  id                  String   @id @default(cuid())
+  companyId           String
+  customerId          String
+  orderId             String?  @unique
+  answers             Json
+  hasContraindication Boolean  @default(false)
+  notes               String?
+  createdAt           DateTime @default(now())
+  company             Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer            Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  order               Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, customerId])
+  @@map("anamneses")
+}
+
+model ServiceCategory {
+  id        String    @id @default(cuid())
+  companyId String
+  name      String
+  sortOrder Int       @default(0)
+  active    Boolean   @default(true)
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  services  Service[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
+  @@map("service_categories")
+}
+
+model Service {
+  id              String           @id @default(cuid())
+  companyId       String
+  categoryId      String?
+  name            String
+  description     String?
+  durationMinutes Int
+  priceInCents    Int
+  active          Boolean          @default(true)
+  category        ServiceCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  company         Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  orderItems      OrderItem[]
+
+  @@unique([companyId, name])
+  @@index([companyId, active])
+  @@map("services")
+}
+
+model Addon {
+  id           String      @id @default(cuid())
+  companyId    String
+  name         String
+  priceInCents Int
+  active       Boolean     @default(true)
+  company      Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  orderItems   OrderItem[]
+
+  @@unique([companyId, name])
+  @@index([companyId, active])
+  @@map("addons")
+}
+
+model Order {
+  id              String            @id @default(cuid())
+  companyId       String
+  branchId        String
+  customerId      String
+  code            String
+  status          OrderStatus       @default(DRAFT)
+  subtotalInCents Int
+  totalInCents    Int
+  currency        String            @default("BRL")
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  anamnesis       Anamnesis?
+  auditLogs       AuditLog[]
+  branch          Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  company         Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  consumptionTab  ConsumptionTab?
+  customer        Customer          @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  items           OrderItem[]
+  payments        Payment[]
+  signatures      Signature[]
+  treatmentSession TreatmentSession?
+
+  @@unique([companyId, code])
+  @@index([companyId, branchId, status])
+  @@index([customerId])
+  @@map("orders")
+}
+
+model OrderItem {
+  id              String        @id @default(cuid())
+  companyId       String
+  orderId         String
+  serviceId       String?
+  addonId         String?
+  kind            OrderItemKind
+  nameSnapshot    String
+  quantity        Int
+  unitPriceInCents Int
+  totalInCents    Int
+  addon           Addon?        @relation(fields: [addonId], references: [id], onDelete: SetNull)
+  order           Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  service         Service?      @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, orderId])
+  @@map("order_items")
+}
+
+model Payment {
+  id                String                @id @default(cuid())
+  companyId         String
+  orderId           String
+  provider          PaymentProvider       @default(PAGARME)
+  providerPaymentId String?
+  status            PaymentStatus         @default(CREATED)
+  method            PaymentMethod?
+  amountInCents     Int
+  currency          String                @default("BRL")
+  checkoutUrl       String?
+  pixQrCode         String?
+  metadata          Json?
+  paidAt            DateTime?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+  company           Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  order             Order                 @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  webhookEvents     PaymentWebhookEvent[]
+
+  @@index([companyId, orderId])
+  @@index([provider, providerPaymentId])
+  @@map("payments")
+}
+
+model PaymentWebhookEvent {
+  id          String          @id @default(cuid())
+  companyId   String
+  paymentId   String?
+  provider    PaymentProvider @default(PAGARME)
+  eventId     String
+  eventType   String
+  payload     Json
+  receivedAt  DateTime        @default(now())
+  processedAt DateTime?
+  company     Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  payment     Payment?        @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@unique([provider, eventId])
+  @@index([companyId, paymentId])
+  @@map("payment_webhook_events")
+}
+
+model TreatmentSession {
+  id                 String                 @id @default(cuid())
+  companyId          String
+  branchId           String
+  orderId            String                 @unique
+  therapistId        String?
+  roomId             String?
+  kitId              String?
+  status             TreatmentSessionStatus @default(ASSIGNED)
+  assignedAt         DateTime               @default(now())
+  startedAt          DateTime?
+  finishedAt         DateTime?
+  branch             Branch                 @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  cleaningValidation CleaningValidation?
+  company            Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  incidents          IncidentReport[]
+  kit                Kit?                   @relation(fields: [kitId], references: [id], onDelete: SetNull)
+  kitUsages          KitUsage[]
+  order              Order                  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  room               Room?                  @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  therapist          User?                  @relation("TherapistSessions", fields: [therapistId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, branchId, status])
+  @@map("treatment_sessions")
+}
+
+model Room {
+  id        String             @id @default(cuid())
+  companyId String
+  branchId  String
+  name      String
+  active    Boolean            @default(true)
+  branch    Branch             @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  sessions  TreatmentSession[]
+
+  @@unique([branchId, name])
+  @@index([companyId, branchId])
+  @@map("rooms")
+}
+
+model Kit {
+  id        String             @id @default(cuid())
+  companyId String
+  branchId  String
+  code      String
+  active    Boolean            @default(true)
+  branch    Branch             @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  sessions  TreatmentSession[]
+  usages    KitUsage[]
+
+  @@unique([branchId, code])
+  @@index([companyId, branchId])
+  @@map("kits")
+}
+
+model KitUsage {
+  id                 String            @id @default(cuid())
+  companyId          String
+  kitId              String
+  treatmentSessionId String?
+  usedAt             DateTime          @default(now())
+  company            Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  kit                Kit               @relation(fields: [kitId], references: [id], onDelete: Cascade)
+  treatmentSession   TreatmentSession? @relation(fields: [treatmentSessionId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, kitId])
+  @@map("kit_usages")
+}
+
+model ConsumptionTab {
+  id           String               @id @default(cuid())
+  companyId    String
+  orderId      String               @unique
+  status       ConsumptionTabStatus @default(OPEN)
+  totalInCents Int                  @default(0)
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  company      Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  items        ConsumptionItem[]
+  order        Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, status])
+  @@map("consumption_tabs")
+}
+
+model ConsumptionItem {
+  id               String         @id @default(cuid())
+  companyId        String
+  consumptionTabId String
+  name             String
+  quantity         Int
+  unitPriceInCents Int
+  totalInCents     Int
+  createdAt        DateTime       @default(now())
+  tab              ConsumptionTab @relation(fields: [consumptionTabId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, consumptionTabId])
+  @@map("consumption_items")
+}
+
+model CleaningValidation {
+  id                 String           @id @default(cuid())
+  companyId          String
+  treatmentSessionId String           @unique
+  status             CleaningStatus   @default(PENDING)
+  photoUrl           String?
+  notes              String?
+  validatedByUserId  String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  company            Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  treatmentSession   TreatmentSession @relation(fields: [treatmentSessionId], references: [id], onDelete: Cascade)
+  validatedBy        User?            @relation(fields: [validatedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, status])
+  @@map("cleaning_validations")
+}
+
+model IncidentReport {
+  id                 String           @id @default(cuid())
+  companyId          String
+  treatmentSessionId String
+  description        String
+  severity           IncidentSeverity @default(LOW)
+  createdAt          DateTime         @default(now())
+  company            Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  treatmentSession   TreatmentSession @relation(fields: [treatmentSessionId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, treatmentSessionId])
+  @@map("incident_reports")
+}
+
+model Signature {
+  id           String        @id @default(cuid())
+  companyId    String
+  orderId      String
+  type         SignatureType
+  signerName   String
+  signatureUrl String?
+  metadata     Json?
+  signedAt     DateTime      @default(now())
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  order        Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, orderId])
+  @@map("signatures")
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  companyId   String
+  branchId    String?
+  orderId     String?
+  actorUserId String?
+  action      String
+  entityType  String
+  entityId    String
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  actor      User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  order      Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, branchId, createdAt])
+  @@index([companyId, entityType, entityId])
+  @@map("audit_logs")
+}

@@ -1,0 +1,21 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "isolatedModules": false,
+    "lib": ["ES2022"],
+    "module": "Node16",
+    "moduleResolution": "Node16",
+    "outDir": "dist",
+    "paths": {
+      "@saas-gorette/database": ["packages/database/dist/index.d.ts"],
+      "@saas-gorette/domain": ["packages/domain/dist/index.d.ts"],
+      "@saas-gorette/shared": ["packages/shared/dist/index.d.ts"]
+    },
+    "rootDir": "src",
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["dist", "node_modules"]
+}
