@@ -1,0 +1,43 @@
+export const orderStatuses = [
+  "DRAFT",
+  "ANAMNESIS_PENDING",
+  "CHECKOUT_PENDING",
+  "PAYMENT_PENDING",
+  "PAID",
+  "WAITING_THERAPIST",
+  "IN_SERVICE",
+  "SERVICE_FINISHED",
+  "CLEANING_PENDING",
+  "FINAL_SIGNATURE_PENDING",
+  "COMPLETED",
+  "CANCELED",
+  "PAYMENT_FAILED",
+  "REFUND_PENDING",
+  "REFUNDED",
+  "EXPIRED"
+] as const;
+
+export type OrderStatus = (typeof orderStatuses)[number];
+
+export const orderStatusTransitions: Record<OrderStatus, readonly OrderStatus[]> = {
+  DRAFT: ["ANAMNESIS_PENDING", "CANCELED", "EXPIRED"],
+  ANAMNESIS_PENDING: ["CHECKOUT_PENDING", "CANCELED", "EXPIRED"],
+  CHECKOUT_PENDING: ["PAYMENT_PENDING", "CANCELED", "EXPIRED"],
+  PAYMENT_PENDING: ["PAID", "PAYMENT_FAILED", "CANCELED", "EXPIRED"],
+  PAID: ["WAITING_THERAPIST", "REFUND_PENDING", "CANCELED"],
+  WAITING_THERAPIST: ["IN_SERVICE", "REFUND_PENDING", "CANCELED"],
+  IN_SERVICE: ["SERVICE_FINISHED"],
+  SERVICE_FINISHED: ["CLEANING_PENDING", "FINAL_SIGNATURE_PENDING"],
+  CLEANING_PENDING: ["FINAL_SIGNATURE_PENDING"],
+  FINAL_SIGNATURE_PENDING: ["COMPLETED"],
+  COMPLETED: [],
+  CANCELED: [],
+  PAYMENT_FAILED: ["CHECKOUT_PENDING", "CANCELED", "EXPIRED"],
+  REFUND_PENDING: ["REFUNDED"],
+  REFUNDED: [],
+  EXPIRED: []
+};
+
+export function canTransitionOrder(from: OrderStatus, to: OrderStatus): boolean {
+  return orderStatusTransitions[from].includes(to);
+}
